@@ -2,7 +2,7 @@
 
 {% translate "QLinks has found a broken link:" %}
 
-* {% translate "short link" %}:  {{ link.short_url }}
-* {% translate "destination" %}: {{ link.long }}
+* {% translate "short link" %}:  {{ link.short_url|safe }}
+* {% translate "destination" %}: {{ link.long|safe }}
 
 {% translate "Please log onto the admin site and fix this." %}
