@@ -3,6 +3,14 @@
 import os
 import sys
 
+try:
+    import MySQLdb
+except ImportError:
+    try:
+        import pymysql_as_mysql
+    except ImportError:
+        pass
+
 
 def main():
     """Run administrative tasks."""
