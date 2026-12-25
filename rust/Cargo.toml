@@ -1,0 +1,17 @@
+[package]
+name = "qlinks-edge"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+percent-encoding = "2"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "mysql"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+
+[profile.dev]
+debug = 0
