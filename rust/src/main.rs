@@ -1,0 +1,86 @@
+use std::{error::Error, fs, num::NonZeroU32, path::PathBuf, time::Duration};
+
+use axum::http::HeaderValue;
+use clap::Parser;
+use sqlx::mysql::{MySqlConnectOptions, MySqlPoolOptions, MySqlSslMode};
+use tokio::{
+    net::UnixListener,
+    signal::unix::{SignalKind, signal},
+};
+
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    #[arg(
+        short,
+        long,
+        env = "QLINKS_SOCKET",
+        default_value = "/run/qlinks-edge/http.sock"
+    )]
+    socket: PathBuf,
+
+    #[arg(
+        long,
+        env = "QLINKS_DB_SOCKET",
+        default_value = "/run/mysqld/mysqld.sock"
+    )]
+    db_socket: PathBuf,
+
+    #[arg(long, env = "QLINKS_DB_NAME", default_value = "qlinks")]
+    db_name: String,
+
+    #[arg(long, env = "QLINKS_DB_USER", default_value = "qlinks-edge")]
+    db_user: String,
+
+    #[arg(long, env = "QLINKS_DB_PASSWORD_FILE")]
+    db_password_file: Option<PathBuf>,
+
+    #[arg(long, env = "QLINKS_DB_POOL_SIZE", default_value = "16")]
+    db_pool_size: NonZeroU32,
+
+    #[arg(long, env = "QLINKS_POWERED_BY", default_value = qlinks_edge::POWERED_BY)]
+    powered_by: HeaderValue,
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let args = Cli::parse();
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .init();
+
+    let mut options = MySqlConnectOptions::new()
+        .socket(args.db_socket)
+        .ssl_mode(MySqlSslMode::Disabled)
+        .database(&args.db_name)
+        .username(&args.db_user);
+
+    if let Some(path) = args.db_password_file {
+        let password = fs::read_to_string(path)?;
+        options = options.password(password.trim_end_matches(['\r', '\n']));
+    }
+
+    let pool = MySqlPoolOptions::new()
+        .max_connections(args.db_pool_size.get())
+        .acquire_timeout(Duration::from_secs(1))
+        .connect_lazy_with(options);
+    let app = qlinks_edge::router(pool.clone(), args.powered_by);
+
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let listener = UnixListener::bind(&args.socket)?;
+    tracing::info!(socket = %args.socket.display(), max_connections = %args.db_pool_size, "serving QLinks");
+
+    let result = axum::serve(listener, app)
+        .with_graceful_shutdown(async move {
+            tokio::select! {
+                _ = terminate.recv() => (),
+                _ = interrupt.recv() => (),
+            }
+        })
+        .await;
+
+    fs::remove_file(args.socket)?;
+    pool.close().await;
+    Ok(result?)
+}
