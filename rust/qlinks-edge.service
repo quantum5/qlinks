@@ -1,0 +1,22 @@
+[Unit]
+Description=QLinks redirect service
+After=mariadb.service
+
+[Service]
+User=qlinks-edge
+Group=www-data
+RuntimeDirectory=qlinks-edge
+RuntimeDirectoryMode=0750
+UMask=0007
+ExecStart=/usr/local/bin/qlinks-edge
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
