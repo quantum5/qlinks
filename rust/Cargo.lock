@@ -771,6 +771,7 @@ dependencies = [
  "percent-encoding",
  "sqlx",
  "tokio",
+ "tower",
  "tracing",
  "tracing-subscriber",
 ]
