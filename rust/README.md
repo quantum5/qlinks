@@ -14,8 +14,8 @@ lag separately: a stale but reachable replica can still pass the health check.
   once and the incoming query string is ignored.
 * `/api/health_check` checks table access even on an empty replica and returns
   `qlinks seems to work!`. It takes precedence over a slug with that name.
-* A hit returns an empty 302 with `Location` and `X-Powered-By`. Use absolute HTTP,
-  HTTPS or FTP destinations. Unlike Django's general redirect helper, the edge
+* A hit returns an empty 302 with `Location` and `X-Powered-By`. Use absolute HTTP
+  or HTTPS destinations. Unlike Django's general redirect helper, the edge
   rejects relative destinations and raw control characters (400).
 * Misses return 404. Unsupported methods return 405. Database failures return 503
   with `Cache-Control: no-store`, not 404. Pool acquisition is limited to one

@@ -109,7 +109,7 @@ const ESCAPE: &AsciiSet = &CONTROLS
 fn redirect(url: &str, powered_by: HeaderValue) -> Response {
     let allowed = url.split_once("://").is_some_and(|(scheme, rest)| {
         !rest.is_empty()
-            && ["http", "https", "ftp"]
+            && ["http", "https"]
                 .iter()
                 .any(|s| scheme.eq_ignore_ascii_case(s))
     });
@@ -164,6 +164,8 @@ mod tests {
         for url in [
             "javascript:alert(1)",
             "file:///etc",
+            "ftp://example.org/file",
+            "FTPS://example.org/file",
             "https://example.org/\r\nX: bad",
             "",
         ] {

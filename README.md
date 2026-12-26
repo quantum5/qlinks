@@ -4,6 +4,7 @@ Self-hosted URL shortener with focus on link management for private use.
 QLinks is not a normal URL shortener — it does not allow anyone on the Internet
 to shorten any URLs and return some gibberish URL.
 **QLinks is a tool to curate a collection of short links.**
+Destinations must be absolute HTTP or HTTPS URLs.
 
 ## Features
 

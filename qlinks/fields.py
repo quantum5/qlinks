@@ -8,12 +8,11 @@ from django.utils.translation import gettext_lazy as _
 URL_SLUG_VALIDATOR = RegexValidator(r'^[-a-zA-Z0-9_/._~!$^\'()*+,;=:@]+\Z')
 
 
-# Match the edge's redirect policy even for existing rows. URLValidator alone
-# accepts FTPS and some ASCII control characters in paths.
+# URLValidator alone accepts additional schemes and some raw control characters.
 validate_destination = RegexValidator(
-    r'\A(?:https?|ftp)://[^\x00-\x1f\x7f]+\Z',
+    r'\Ahttps?://[^\x00-\x1f\x7f]+\Z',
     flags=re.IGNORECASE | re.ASCII,
-    message=_('Enter an absolute HTTP, HTTPS or FTP URL without control characters.'),
+    message=_('Enter an absolute HTTP or HTTPS URL without control characters.'),
 )
 
 

@@ -3,6 +3,7 @@ from io import StringIO
 from unittest.mock import patch
 
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -52,6 +53,16 @@ class CheckerTest(TestCase):
 
         self.run_check(check).assert_not_called()
         self.assertTrue(self.row.get().is_working)
+
+    def test_skip_legacy_ftp_link(self):
+        with connection.cursor() as cursor:
+            column = connection.ops.quote_name('long')
+            cursor.execute(f'UPDATE qlinks_link SET {column} = %s WHERE id = %s',
+                           ['ftp://example.org/file', self.link.pk])
+
+        with patch('qlinks.models.check_url') as fetch:
+            call_command('qlinks_check', stdout=StringIO())
+            fetch.assert_not_called()
 
     def test_new_failure(self):
         self.run_check(lambda url: False).assert_called_once_with(self.link)

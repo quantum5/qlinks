@@ -12,7 +12,7 @@ class DestinationTest(TestCase):
 
     def test_absolute_urls(self):
         for url in ('http://example.org', 'HTTPS://example.org/é?q=1#frag',
-                    'ftp://example.org/file', 'https://example.org/%0A'):
+                    'https://example.org/%0A'):
             with self.subTest(url=url):
                 form = self.form(data={'long': url})
                 self.assertTrue(form.is_valid(), form.errors)
@@ -20,7 +20,8 @@ class DestinationTest(TestCase):
 
     def test_invalid_destinations(self):
         for url in ('example.org', '//example.org', '/local', 'https://',
-                    'ftps://example.org', 'javascript:alert(1)',
+                    'ftp://example.org/file', 'FTP://example.org', 'ftps://example.org',
+                    'javascript:alert(1)',
                     '\thttps://example.org', 'https://example.org/\r\n',
                     'https://example.org/a\x00b', 'https://example.org/a\x1fb',
                     'https://example.org/a\x7fb'):
@@ -42,7 +43,9 @@ class DestinationTest(TestCase):
         # Simulate a destination saved before validation was introduced.
         with connection.cursor() as cursor:
             column = connection.ops.quote_name('long')
-            cursor.execute(f'UPDATE qlinks_link SET {column} = %s WHERE id = %s', ['/local', link.pk])
-        response = self.client.get('/a')
-        self.assertEqual(response.status_code, 400)
-        self.assertNotIn('Location', response)
+            for url in ('/local', 'ftp://example.org/file'):
+                with self.subTest(url=url):
+                    cursor.execute(f'UPDATE qlinks_link SET {column} = %s WHERE id = %s', [url, link.pk])
+                    response = self.client.get('/a')
+                    self.assertEqual(response.status_code, 400)
+                    self.assertNotIn('Location', response)
