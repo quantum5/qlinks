@@ -48,8 +48,8 @@ class Command(BaseCommand):
                 self.stdout.write(f'Checking URL for {link.short}: {link.long}')
 
             was_working = link.is_working
-            link.check_url()
-            if was_working and not link.is_working:
+            applied = link.check_url()
+            if applied and was_working and not link.is_working:
                 self.stdout.write(f'URL for {link.short} just broke: {link.long}')
                 if settings.QLINKS_BROKEN_EMAIL:
                     send_broken_email(link)

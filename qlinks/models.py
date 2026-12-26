@@ -40,12 +40,22 @@ class Link(models.Model):
         return settings.QLINKS_CANONICAL + self.short
 
     def check_url(self, save=True):
-        self.is_working = check_url(self.long)
-        self.last_check = timezone.now()
-        self.next_check = compute_next_check()
+        """Return whether the result was applied, not whether the URL worked."""
+        working = check_url(self.long)
+        checked_at = timezone.now()
+        next_check = compute_next_check()
 
         if save:
-            self.save()
+            updated = Link.objects.filter(
+                pk=self.pk, long=self.long, updated_on=self.updated_on, next_check=self.next_check,
+            ).update(is_working=working, last_check=checked_at, next_check=next_check)
+            if not updated:
+                return False
+
+        self.is_working = working
+        self.last_check = checked_at
+        self.next_check = next_check
+        return True
     check_url.alters_data = True
 
     def purge_cdn(self):
