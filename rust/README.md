@@ -75,6 +75,42 @@ GRANT SELECT (`short`, `long`) ON qlinks.qlinks_link TO 'qlinks-edge'@'localhost
 For password authentication instead, point `QLINKS_DB_PASSWORD_FILE` at a
 service-readable secret file. Trailing CR/LF characters are removed.
 
+## Admin error email
+
+Set `QLINKS_ADMINS` to enable alerts for HTTP 503 responses from failed or timed
+out replica queries, including `/api/health_check`. For example:
+
+```sh
+export QLINKS_ADMINS='Ops <ops@example.org>'
+export QLINKS_SERVER_EMAIL='Short links on {hostname} <alerts@example.org>'
+export QLINKS_EMAIL_THROTTLE=1,60
+export QLINKS_EMAIL_HOST=mail.example.org
+export QLINKS_EMAIL_PORT=465
+export QLINKS_EMAIL_HOST_USER=alerts@example.org
+export QLINKS_EMAIL_PASSWORD_FILE=/etc/qlinks-edge/smtp_password
+```
+
+| Option | Environment variable | Default |
+| --- | --- | --- |
+| `--admin` | `QLINKS_ADMINS` | disabled; repeat the flag or separate mailboxes with commas |
+| `--server-email` | `QLINKS_SERVER_EMAIL` | `root@localhost`; `{hostname}` expands to the edge hostname |
+| `--email-throttle` | `QLINKS_EMAIL_THROTTLE` | `2,60` (attempts, seconds) |
+| `--email-host` | `QLINKS_EMAIL_HOST` | unset; use the local unauthenticated relay on port 25 |
+| `--email-port` | `QLINKS_EMAIL_PORT` | `465` when a host is configured |
+| `--email-host-user` | `QLINKS_EMAIL_HOST_USER` | no authentication |
+| `--email-password-file` | `QLINKS_EMAIL_PASSWORD_FILE` | required with a username |
+
+An explicit host always uses implicit TLS (Django `EMAIL_USE_SSL=True`), not
+STARTTLS. Certificates are verified against the system trust store. Authentication
+requires an explicit host. The service reads and trims the password at startup.
+Use a private file readable by the service, outside `/home` with the example unit.
+
+The first error starts a fixed window shared by all routes and recipients in
+one process. Email is best-effort: a bounded background queue keeps SMTP off the
+request path. Delivery errors are logged and count toward the limit. Restarting
+resets the window. Use an external probe to detect a stopped or unreachable
+edge. Broken-link notifications and `DEFAULT_FROM_EMAIL` remain on Django.
+
 ## Example deployment
 
 Copy `target/release/qlinks-edge` to `/usr/local/bin/qlinks-edge` and use the

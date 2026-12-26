@@ -8,6 +8,8 @@ use tokio::{
     signal::unix::{SignalKind, signal},
 };
 
+mod email;
+
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
@@ -49,6 +51,9 @@ struct Cli {
 
     #[arg(long, env = "QLINKS_POWERED_BY", default_value = qlinks_edge::POWERED_BY)]
     powered_by: HeaderValue,
+
+    #[command(flatten)]
+    email: email::EmailArgs,
 }
 
 #[tokio::main]
@@ -73,7 +78,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .max_connections(args.db_pool_size.get())
         .acquire_timeout(Duration::from_secs(1))
         .connect_lazy_with(options);
-    let app = qlinks_edge::router(pool.clone(), args.powered_by);
+    let app = qlinks_edge::router(pool.clone(), args.powered_by, args.email.start()?);
 
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;

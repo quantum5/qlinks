@@ -22,12 +22,14 @@ async fn request(app: &Router, method: &str, uri: &str) -> Response {
 async fn unavailable_replica_is_not_a_cacheable_miss() {
     let pool = MySqlPoolOptions::new().connect_lazy_with(MySqlConnectOptions::new());
     pool.close().await;
-    let app = qlinks_edge::router(pool, qlinks_edge::POWERED_BY.parse().unwrap());
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    let app = qlinks_edge::router(pool, qlinks_edge::POWERED_BY.parse().unwrap(), Some(tx));
 
     for path in ["/api/health_check", "/a"] {
         let response = request(&app, "GET", path).await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(rx.try_recv().unwrap().contains("Replica query failed"));
     }
 
     assert_eq!(
@@ -59,7 +61,8 @@ async fn replica_lookups() -> Result<(), Box<dyn std::error::Error>> {
     .execute(&pool)
     .await?;
 
-    let app = qlinks_edge::router(pool.clone(), "test-edge".parse()?);
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    let app = qlinks_edge::router(pool.clone(), "test-edge".parse()?, Some(tx));
     let health = request(&app, "GET", "/api/health_check").await;
     assert_eq!(health.status(), StatusCode::OK);
     assert_eq!(
@@ -102,5 +105,6 @@ async fn replica_lookups() -> Result<(), Box<dyn std::error::Error>> {
         request(&app, "GET", "/").await.status(),
         StatusCode::NOT_FOUND
     );
+    assert!(rx.try_recv().is_err());
     Ok(())
 }

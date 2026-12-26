@@ -9,7 +9,7 @@ use axum::{
 };
 use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_encode};
 use sqlx::MySqlPool;
-use tokio::time::timeout;
+use tokio::{sync::mpsc, time::timeout};
 
 pub const POWERED_BY: &str = "QLinks <https://github.com/quantum5/qlinks>";
 
@@ -17,12 +17,19 @@ pub const POWERED_BY: &str = "QLinks <https://github.com/quantum5/qlinks>";
 struct Edge {
     pool: MySqlPool,
     powered_by: HeaderValue,
+    alerts: Option<mpsc::Sender<String>>,
 }
 
-pub fn router(pool: MySqlPool, powered_by: HeaderValue) -> Router {
-    Router::new()
-        .fallback(get(serve))
-        .with_state(Edge { pool, powered_by })
+pub fn router(
+    pool: MySqlPool,
+    powered_by: HeaderValue,
+    alerts: Option<mpsc::Sender<String>>,
+) -> Router {
+    Router::new().fallback(get(serve)).with_state(Edge {
+        pool,
+        powered_by,
+        alerts,
+    })
 }
 
 fn slug(uri: &Uri) -> Result<Cow<'_, str>, StatusCode> {
@@ -38,10 +45,14 @@ fn slug(uri: &Uri) -> Result<Cow<'_, str>, StatusCode> {
 async fn serve(State(edge): State<Edge>, uri: Uri) -> Result<Response, StatusCode> {
     let path = slug(&uri)?;
 
-    match timeout(Duration::from_secs(2), edge.resolve(&path)).await {
+    let reason = match timeout(Duration::from_secs(2), edge.resolve(&path)).await {
         Ok(Ok(response)) => return Ok(response),
-        Ok(Err(err)) => tracing::warn!(%err, "replica query failed"),
-        Err(_) => tracing::warn!("replica query timed out"),
+        Ok(Err(err)) => format!("Replica query failed: {err}"),
+        Err(_) => "Replica query timed out".to_owned(),
+    };
+    tracing::error!(%reason, "edge unavailable");
+    if let Some(alerts) = &edge.alerts {
+        let _ = alerts.try_send(reason);
     }
 
     Ok((
