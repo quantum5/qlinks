@@ -15,6 +15,8 @@ to shorten any URLs and return some gibberish URL.
 
 ## Installation
 
+QLinks uses Django 5.2 LTS and supports Python 3.11–3.14.
+
 ```sh
 git clone https://github.com/quantum5/qlinks.git
 cd qlinks

@@ -9,7 +9,7 @@ DEBUG = True
 ALLOWED_HOSTS = []
 
 # Database
-# https://docs.djangoproject.com/en/4.0/ref/settings/#databases
+# https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -18,12 +18,15 @@ DATABASES = {
 }
 
 # Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/4.0/howto/static-files/
+# https://docs.djangoproject.com/en/5.2/howto/static-files/
 STATIC_ROOT = '/srv/example'
-# STATICFILES_STORAGE = 'django.contrib.staticfiles.storage.ManifestStaticFilesStorage'
+# STORAGES = {
+#     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+#     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.ManifestStaticFilesStorage'},
+# }
 
 # Email
-# https://docs.djangoproject.com/en/4.0/topics/email/#email-backends
+# https://docs.djangoproject.com/en/5.2/topics/email/#email-backends
 # The email all broken links notifications will come from, among other things.
 # DEFAULT_FROM_EMAIL = 'qlinks@example.com'
 
