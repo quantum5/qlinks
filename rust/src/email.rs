@@ -1,11 +1,11 @@
 use std::{
-    error::Error,
     fs,
     num::NonZeroU32,
     path::PathBuf,
     time::{Duration, Instant},
 };
 
+use anyhow::{Context, Result, ensure};
 use clap::Args;
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::Mailbox,
@@ -84,35 +84,54 @@ impl Throttle {
 }
 
 impl EmailArgs {
-    fn transport(&self) -> Result<AsyncSmtpTransport<Tokio1Executor>, Box<dyn Error>> {
+    fn transport(&self) -> Result<AsyncSmtpTransport<Tokio1Executor>> {
         let Some(host) = &self.email_host else {
             return Ok(AsyncSmtpTransport::unencrypted_localhost());
         };
 
-        let mut builder = AsyncSmtpTransport::<Tokio1Executor>::relay(host)?;
+        let mut builder = AsyncSmtpTransport::<Tokio1Executor>::relay(host)
+            .with_context(|| format!("cannot configure SMTP TLS for {host} (QLINKS_EMAIL_HOST)"))?;
         if let Some(port) = self.email_port {
             builder = builder.port(port);
         }
         if let (Some(user), Some(path)) = (&self.email_host_user, &self.email_password_file) {
-            let password = fs::read_to_string(path)?;
+            let password = fs::read_to_string(path).with_context(|| {
+                format!(
+                    "cannot read QLINKS_EMAIL_PASSWORD_FILE '{}'",
+                    path.display()
+                )
+            })?;
             let password = password.trim();
-            if password.is_empty() {
-                return Err("SMTP password file is empty".into());
-            }
+            ensure!(
+                !password.is_empty(),
+                "QLINKS_EMAIL_PASSWORD_FILE '{}' is empty",
+                path.display()
+            );
             builder = builder.credentials(Credentials::new(user.clone(), password.to_owned()));
         }
 
         Ok(builder.build())
     }
 
-    pub fn start(self) -> Result<Option<mpsc::Sender<String>>, Box<dyn Error>> {
+    pub fn start(self) -> Result<Option<mpsc::Sender<String>>> {
         if self.admin.is_empty() {
             return Ok(None);
         }
 
         let smtp = self.transport()?;
-        let host = hostname::get()?.to_string_lossy().into_owned();
-        let sender: Mailbox = self.server_email.replace("{hostname}", &host).parse()?;
+        let relay = match &self.email_host {
+            Some(host) => format!("{host}:{}", self.email_port.unwrap_or(465)),
+            None => "localhost:25".to_owned(),
+        };
+        let host = hostname::get()
+            .context("cannot determine hostname for admin email")?
+            .to_string_lossy()
+            .into_owned();
+        let sender: Mailbox = self
+            .server_email
+            .replace("{hostname}", &host)
+            .parse()
+            .context("invalid sender address in QLINKS_SERVER_EMAIL")?;
         let mut message = Message::builder()
             .from(sender)
             .subject(format!("[QLinks] Edge error on {host}"));
@@ -130,7 +149,7 @@ impl EmailArgs {
 
                 let body = format!("QLinks edge: {host}\nHTTP 503 Service Unavailable\n{reason}\n");
                 if let Err(err) = deliver(&smtp, message.clone(), body).await {
-                    tracing::error!(%err, "could not send admin email");
+                    tracing::error!("cannot send admin email via {relay}: {err:#}");
                 }
             }
         });
@@ -142,9 +161,11 @@ async fn deliver(
     smtp: &AsyncSmtpTransport<Tokio1Executor>,
     message: lettre::message::MessageBuilder,
     body: String,
-) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let mail = message.body(body)?;
-    timeout(Duration::from_secs(5), smtp.send(mail)).await??;
+) -> Result<()> {
+    let mail = message.body(body).context("cannot build message")?;
+    timeout(Duration::from_secs(5), smtp.send(mail))
+        .await
+        .context("SMTP timed out after 5 seconds")??;
     Ok(())
 }
 

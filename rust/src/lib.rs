@@ -48,7 +48,11 @@ async fn serve(State(edge): State<Edge>, uri: Uri) -> Result<Response, StatusCod
     let reason = match timeout(Duration::from_secs(2), edge.resolve(&path)).await {
         Ok(Ok(response)) => return Ok(response),
         Ok(Err(err)) => format!("Replica query failed: {err}"),
-        Err(_) => "Replica query timed out".to_owned(),
+        Err(_) => "Replica query timed out after 2 seconds".to_owned(),
+    };
+    let reason = match edge.pool.connect_options().get_socket() {
+        Some(path) => format!("{reason} (QLINKS_DB_SOCKET='{}')", path.display()),
+        None => reason,
     };
     tracing::error!(%reason, "edge unavailable");
     if let Some(alerts) = &edge.alerts {
