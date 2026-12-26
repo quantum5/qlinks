@@ -1,16 +1,25 @@
-use std::{error::Error, fs, num::NonZeroU32, path::PathBuf, time::Duration};
+use std::{error::Error, fs, net::SocketAddr, num::NonZeroU32, path::PathBuf, time::Duration};
 
 use axum::http::HeaderValue;
 use clap::Parser;
 use sqlx::mysql::{MySqlConnectOptions, MySqlPoolOptions, MySqlSslMode};
 use tokio::{
-    net::UnixListener,
+    net::{TcpListener, UnixListener},
     signal::unix::{SignalKind, signal},
 };
 
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
+    #[arg(
+        short,
+        long,
+        env = "QLINKS_BIND_ADDR",
+        conflicts_with = "socket",
+        value_name = "IP:PORT"
+    )]
+    bind: Option<SocketAddr>,
+
     #[arg(
         short,
         long,
@@ -68,19 +77,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
-    let listener = UnixListener::bind(&args.socket)?;
-    tracing::info!(socket = %args.socket.display(), max_connections = %args.db_pool_size, "serving QLinks");
+    let shutdown = async move {
+        tokio::select! {
+            _ = terminate.recv() => (),
+            _ = interrupt.recv() => (),
+        }
+    };
 
-    let result = axum::serve(listener, app)
-        .with_graceful_shutdown(async move {
-            tokio::select! {
-                _ = terminate.recv() => (),
-                _ = interrupt.recv() => (),
-            }
-        })
-        .await;
+    let result = if let Some(addr) = args.bind {
+        let listener = TcpListener::bind(addr).await?;
+        tracing::info!(addr = %listener.local_addr()?, max_connections = %args.db_pool_size, "serving QLinks");
+        axum::serve(listener, app)
+            .with_graceful_shutdown(shutdown)
+            .await
+    } else {
+        let listener = UnixListener::bind(&args.socket)?;
+        tracing::info!(socket = %args.socket.display(), max_connections = %args.db_pool_size, "serving QLinks");
+        let result = axum::serve(listener, app)
+            .with_graceful_shutdown(shutdown)
+            .await;
+        fs::remove_file(args.socket)?;
+        result
+    };
 
-    fs::remove_file(args.socket)?;
     pool.close().await;
     Ok(result?)
 }

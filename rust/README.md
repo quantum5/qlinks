@@ -48,6 +48,7 @@ for usage.
 
 | Option | Environment variable | Default |
 | --- | --- | --- |
+| `-b`, `--bind` | `QLINKS_BIND_ADDR` | unset; listen on a Unix socket |
 | `-s`, `--socket` | `QLINKS_SOCKET` | `/run/qlinks-edge/http.sock` (HTTP/1.1) |
 | `--db-socket` | `QLINKS_DB_SOCKET` | `/run/mysqld/mysqld.sock` |
 | `--db-name` | `QLINKS_DB_NAME` | `qlinks` |
@@ -56,8 +57,13 @@ for usage.
 | `--db-pool-size` | `QLINKS_DB_POOL_SIZE` | `16` maximum connections per process |
 | `--powered-by` | `QLINKS_POWERED_BY` | `QLinks <https://github.com/quantum5/qlinks>` |
 
-Both listeners and database connections are Unix-socket only. The database
-connection does not use TLS. Use a private socket directory and a dedicated,
+By default the service speaks HTTP/1.1 over a Unix socket. To listen over TCP
+instead, run `qlinks-edge --bind 127.0.0.1:8080` or set `QLINKS_BIND_ADDR=[::1]:8080`.
+Do not explicitly set both `--bind` and `--socket` (including their environment
+variables). The listener serves plain HTTP; keep it behind your TLS proxy.
+
+Database connections always use a local Unix socket without TLS. Use a private
+socket directory and a dedicated,
 unprivileged OS user. For example, provision a matching MariaDB account with
 only these privileges, following your deployment's replica provisioning policy:
 
@@ -92,6 +98,9 @@ location / {
     proxy_pass http://qlinks_edge;
 }
 ```
+
+For TCP, replace the upstream's `server unix:...;` line with `server 127.0.0.1:8080;`
+and check `http://127.0.0.1:8080/api/health_check` without `--unix-socket`.
 
 Check the health endpoint and representative links before switching traffic:
 
